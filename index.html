@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<title>Trésorerie du Comté de Bruma</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23131a22' stroke='%23c9a24a' stroke-width='4'/%3E%3Cpath d='M12 44 L26 22 L32 30 L40 18 L52 44Z' fill='%23dfe8f0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Sceau réutilisé -->
+<svg width="0" height="0" class="cache" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-or" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9cf84"/><stop offset="1" stop-color="#a5802f"/></linearGradient>
+    <linearGradient id="g-neige" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b9cad9"/></linearGradient>
+    <symbol id="sceau" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="47" fill="#121920" stroke="url(#g-or)" stroke-width="3"/>
+      <circle cx="50" cy="50" r="40" fill="none" stroke="#c9a24a" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 3"/>
+      <path d="M20 66 L38 38 L46 49 L57 31 L80 66 Z" fill="#2c4a66"/>
+      <path d="M38 38 L33 46 L37 45 L40 48 L43 45 Z M57 31 L51 41 L55 40 L58 43 L62 40 Z" fill="url(#g-neige)"/>
+      <path d="M24 66 l5-9 l5 9z M30 66 l4-7 l4 7z M66 66 l5-10 l5 10z" fill="#1c3a2c"/>
+      <path d="M32 72 h36" stroke="url(#g-or)" stroke-width="2"/>
+      <circle cx="50" cy="22" r="4" fill="url(#g-or)"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ================= CONNEXION ================= -->
+<main id="ecran-connexion" class="connexion">
+  <form id="form-connexion" class="carte-connexion" autocomplete="on" novalidate>
+    <svg class="sceau-grand" aria-hidden="true"><use href="#sceau"/></svg>
+    <p class="surtitre">Comté de Bruma · Empire de Cyrodiil</p>
+    <h1>Trésorerie du Comté</h1>
+    <p class="sous">Registre réservé au Grand Argentier et aux officiers habilités.</p>
+    <label>Identifiant
+      <input id="c-ident" name="username" autocomplete="username" required maxlength="60">
+    </label>
+    <label>Mot de passe
+      <input id="c-mdp" name="password" type="password" autocomplete="current-password" required maxlength="200">
+    </label>
+    <p id="c-erreur" class="erreur" role="alert" hidden></p>
+    <button class="bouton bouton-or" type="submit">Ouvrir le registre</button>
+    <p class="mention">Toute tentative d'accès non autorisée est consignée.</p>
+  </form>
+</main>
+
+<!-- ================= APPLICATION ================= -->
+<div id="app" class="app" hidden>
+  <aside class="barre">
+    <div class="marque">
+      <svg class="sceau-petit" aria-hidden="true"><use href="#sceau"/></svg>
+      <div><strong>Bruma</strong><span>Trésorerie du Comté</span></div>
+    </div>
+    <nav id="nav">
+      <p class="nav-titre">Comptes</p>
+      <a href="#tableau" data-vue="tableau"><span class="ico">◈</span>Tableau de bord</a>
+      <a href="#bilan" data-vue="bilan"><span class="ico">⚖</span>Bilan de la semaine</a>
+      <a href="#registre" data-vue="registre"><span class="ico">✎</span>Registre des écritures</a>
+      <p class="nav-titre">Impôts &amp; cens</p>
+      <a href="#sujetion" data-vue="sujetion"><span class="ico">☗</span>Sujétion</a>
+      <a href="#tonneaux" data-vue="tonneaux"><span class="ico">◍</span>Tonneaux</a>
+      <a href="#loyers" data-vue="loyers"><span class="ico">⌂</span>Loyers</a>
+      <a href="#patentes" data-vue="patentes"><span class="ico">⚒</span>Patentes</a>
+      <p class="nav-titre">Dépenses</p>
+      <a href="#salaires" data-vue="salaires"><span class="ico">⚔</span>Salaires</a>
+      <a href="#contrats" data-vue="contrats"><span class="ico">⚓</span>Compagnie orientale</a>
+      <p class="nav-titre">Chancellerie</p>
+      <a href="#reglages" data-vue="reglages"><span class="ico">⚙</span>Réglages &amp; sécurité</a>
+    </nav>
+    <div class="barre-pied">
+      <div class="qui"><span id="qui-titre">Grand Argentier</span><small id="qui-date"></small></div>
+      <button id="b-deconnexion" class="bouton bouton-discret" type="button">Se déconnecter</button>
+    </div>
+  </aside>
+
+  <div class="principal">
+    <header class="entete">
+      <button id="b-menu" class="bouton-menu" type="button" aria-label="Menu">☰</button>
+      <div>
+        <h2 id="titre-vue">Tableau de bord</h2>
+        <p id="sous-titre-vue" class="sous"></p>
+      </div>
+      <div class="entete-droite">
+        <label class="choix-semaine">Semaine du
+          <select id="semaine"></select>
+        </label>
+        <button id="b-actualiser" class="bouton bouton-discret" type="button" title="Recharger les données">⟳</button>
+      </div>
+    </header>
+    <section id="vue" class="vue" aria-live="polite"></section>
+  </div>
+</div>
+
+<dialog id="dialogue" class="dialogue"><form method="dialog" id="dialogue-form"></form></dialog>
+<div id="infobulle" class="infobulle" hidden></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="chargement" class="chargement" hidden><div class="roue"></div></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
