@@ -1,5 +1,5 @@
 'use strict';
-/* Trésorerie du Comté de Bruma — interface du Grand Argentier.
+/* Trésorerie du Comté de Bruma — interface du Grand Argentier et du Chambellan.
  * Aucune donnée n'est stockée dans ce fichier : tout vient du serveur après connexion. */
 
 const E = { charge: false, semaineSel: null, filtres: {} };
@@ -314,6 +314,22 @@ ACTIONS_UI.editer = (d) => editer(d.table, d.id);
 ACTIONS_UI.nouveau = (d) => editer(d.table, null, d.defaut ? JSON.parse(d.defaut) : {});
 ACTIONS_UI.supprimer = (d) => supprimer(d.table, d.id, d.nom);
 
+/* Bouton « Annuler » d'un paiement (retire les écritures, remet l'ancien pointage) */
+function boutonAnnuler(mvs, libelle = 'Annuler') {
+  if (!mvs || !mvs.length) return '';
+  return `<button class="bouton bouton-petit bouton-discret" data-a="annulerPaiement" data-ids="${esc(mvs.map(m => m.id).join(','))}" title="Revenir sur ce paiement">${esc(libelle)}</button>`;
+}
+ACTIONS_UI.annulerPaiement = async (d) => {
+  const ids = d.ids.split(',').filter(Boolean);
+  const mvs = E.mouvements.filter(m => ids.includes(m.id));
+  const total = mvs.reduce((a, m) => a + m.montant, 0);
+  const detail = mvs.length === 1 ? `<b>${esc(mvs[0].libelle)}</b> du ${fDate(mvs[0].date)}` : `<b>${mvs.length} paiements</b>`;
+  if (!await confirmer('Annuler le paiement', `Revenir sur ${detail} (${S(total)}) ? L'écriture est retirée du registre et du bilan ; l'annulation est consignée au journal.`, 'Annuler le paiement', 'bouton-rouge')) return;
+  const r = await agir('annulerMouvements', { ids }, (r) => r.nombre > 1 ? `${r.nombre} paiements annulés.` : 'Paiement annulé.');
+  if (r) { await charger(); afficher(); }
+};
+const pointageAnnulable = (x, cat) => x.dernierPointage ? E.mouvements.filter(m => m.source === x.id && m.categorie === cat && m.date === x.dernierPointage) : [];
+
 /* Écriture locale d'un mouvement renvoyé par le serveur */
 function ajouterMv(m) { if (m) E.mouvements.push(m); }
 
@@ -530,7 +546,7 @@ function vueRegistre() {
         <td>${esc(m.libelle)}${m.quantite ? `<div class="muet petit">${esc(m.quantite)} × ${S(m.prixUnitaire)}</div>` : ''}</td><td>${esc(m.tiers)}</td>
         <td class="num positif">${r ? S(m.montant) : ''}</td><td class="num negatif">${r ? '' : S(m.montant)}</td>
         <td class="muet petit">${esc(m.auteur)}</td>
-        <td class="actions-ligne"><button class="bouton bouton-petit bouton-discret" data-a="annulerMv" data-id="${esc(m.id)}" title="Annuler l'écriture">Annuler</button></td></tr>`; }).join('') || `<tr><td colspan="8" class="vide">Aucune écriture.</td></tr>`}
+        <td class="actions-ligne">${boutonAnnuler([m])}</td></tr>`; }).join('') || `<tr><td colspan="8" class="vide">Aucune écriture.</td></tr>`}
       ${mv.length ? `<tr class="total"><td colspan="4">Total (${mv.length} écritures)</td><td class="num">${S(totR)}</td><td class="num">${S(totD)}</td><td colspan="2"></td></tr>` : ''}</tbody>
     </table></div>
   </div>`;
@@ -571,11 +587,6 @@ ACTIONS_UI.ajouterMv = async (d) => {
   const r = await agir('ajouterMouvement', { mouvement }, (r) => `${r.mouvement.categorie} : ${S(r.mouvement.montant)} inscrits.`);
   if (r) { ajouterMv(r.mouvement); afficher(); }
 };
-ACTIONS_UI.annulerMv = async (d) => {
-  const m = E.mouvements.find(x => x.id === d.id);
-  if (!await confirmer('Annuler l\'écriture', `Annuler <b>${esc(m.libelle)}</b> (${S(m.montant)}) ? Elle sera retirée du registre (l'annulation est consignée au journal).`, 'Annuler l\'écriture', 'bouton-rouge')) return;
-  if (await agir('supprimerMouvement', { id: d.id }, 'Écriture annulée.')) { E.mouvements = E.mouvements.filter(x => x.id !== d.id); afficher(); }
-};
 
 /* ---------- Sujétion ---------- */
 function vueSujetion() {
@@ -599,7 +610,7 @@ function vueSujetion() {
       <td>${badge(s.statut === 'Actif' ? 'bon' : 'neutre', s.statut)}</td>
       <td class="num">${exo ? '<span class="muet">exempté</span>' : S(E.reglages.censSujet)}</td>
       <td>${badge(e.c, e.t)}${s.dernierPointage ? `<div class="muet petit">pointé le ${fDate(s.dernierPointage)}</div>` : ''}</td>
-      <td class="actions-ligne">${exo ? '' : `<button class="bouton bouton-petit bouton-bleu" data-a="pointer" data-table="Sujets" data-id="${s.id}">Pointer</button>`}
+      <td class="actions-ligne">${boutonAnnuler(pointageAnnulable(s, 'Sujétion'), 'Annuler le pointage')}${exo ? '' : `<button class="bouton bouton-petit bouton-bleu" data-a="pointer" data-table="Sujets" data-id="${s.id}">Pointer</button>`}
         <button class="bouton bouton-petit" data-a="editer" data-table="Sujets" data-id="${s.id}">Modifier</button></td></tr>`;
   }).join('');
   return `
@@ -651,7 +662,7 @@ function vueTonneaux() {
     return g + `<tr><td><b>${esc(t.code)}</b></td><td>${t.occupant ? esc(t.occupant) : '<span class="muet">— libre —</span>'}<div class="muet petit">${esc(t.race)}</div></td><td>${esc(t.lieu)}</td>
       <td class="num">${S(t.cens)}</td><td>${t.statut === 'Oui' ? badge('alerte', 'Retard toléré') : t.statut === 'Parti' ? badge('neutre', 'Parti') : ''}</td>
       <td>${badge(e.c, e.t)}${t.dernierPointage ? `<div class="muet petit">pointé le ${fDate(t.dernierPointage)}</div>` : ''}</td>
-      <td class="actions-ligne">${du ? `<button class="bouton bouton-petit bouton-bleu" data-a="pointer" data-table="Tonneaux" data-id="${t.id}">Pointer</button>` : ''}
+      <td class="actions-ligne">${boutonAnnuler(pointageAnnulable(t, 'Tonneaux'), 'Annuler le pointage')}${du ? `<button class="bouton bouton-petit bouton-bleu" data-a="pointer" data-table="Tonneaux" data-id="${t.id}">Pointer</button>` : ''}
       <button class="bouton bouton-petit" data-a="editer" data-table="Tonneaux" data-id="${t.id}">Modifier</button></td></tr>`;
   }).join('');
   return `
@@ -679,7 +690,7 @@ function vueLoyers() {
     return g + `<tr><td><b>${esc(p.type || '—')}</b><div class="muet petit">${esc(p.batimentId)}</div></td><td>${esc(p.quartier)}</td><td>${esc(p.occupant)}${p.note ? `<div class="muet petit">${esc(p.note)}</div>` : ''}</td>
       <td>${esc(p.usage)}</td><td class="num">${l > 0 ? S(l) : '—'}<div class="muet petit">${num(p.loyerFixe) > 0 ? 'loyer fixe' : num(p.taxeJour) > 0 ? S(p.taxeJour) + ' / jour' : ''}</div></td>
       <td>${etat}${p.statut === 'À vérifier' ? ' ' + badge('alerte', 'Statut à vérifier') : ''}</td>
-      <td class="actions-ligne">${l > 0 && p.statut === 'Occupé' ? `<button class="bouton bouton-petit bouton-bleu" data-a="loyer" data-id="${p.id}">Encaisser</button>` : ''}
+      <td class="actions-ligne">${boutonAnnuler(payes)}${l > 0 && p.statut === 'Occupé' && !payes.length ? `<button class="bouton bouton-petit bouton-bleu" data-a="loyer" data-id="${p.id}">Encaisser</button>` : ''}
       <button class="bouton bouton-petit" data-a="editer" data-table="Parcelles" data-id="${p.id}">Modifier</button></td></tr>`;
   }).join('');
   const enc = semaineCourante().rec['Loyers'] || 0;
@@ -714,7 +725,7 @@ function vuePatentes() {
     return `<tr><td><b>${esc(c.nom)}</b><div class="muet petit">${esc(c.nature)}</div></td><td>${c.secteur ? esc(c.secteur) : badge('alerte', 'Secteur à définir')}</td>
       <td class="num">${S(num(r.agrements[c.secteur]))}</td><td class="num">${esc(c.employes || 0)}</td><td>${red}</td>
       <td>${!c.actif ? badge('neutre', 'Fermé') : payes.length ? badge('bon', 'Payée ' + S(payes.reduce((a, m) => a + m.montant, 0))) : badge('alerte', 'Non payée')}</td>
-      <td class="actions-ligne">${c.actif ? `<button class="bouton bouton-petit bouton-bleu" data-a="patente" data-id="${c.id}">Encaisser</button>` : ''}
+      <td class="actions-ligne">${boutonAnnuler(payes)}${c.actif && !payes.length ? `<button class="bouton bouton-petit bouton-bleu" data-a="patente" data-id="${c.id}">Encaisser</button>` : ''}
       <button class="bouton bouton-petit" data-a="editer" data-table="Commerces" data-id="${c.id}">Modifier</button></td></tr>`;
   }).join('');
   const bar = r.bareme.map(([h, t], i) => { const bas = i ? r.bareme[i - 1][0] : 0; return `<tr><td>${h === null ? `${nf.format(bas + 1)} et plus` : `${nf.format(i ? bas + 1 : 0)} à ${nf.format(h)}`}</td><td class="num">${t * 100} %</td></tr>`; }).join('');
@@ -754,23 +765,24 @@ function vueSalaires() {
   const bloc = (corps, titre) => {
     const l = E.personnel.filter(p => p.corps === corps);
     let total = 0, paye = 0, reste = 0;
+    const tousPayes = [];
     const lignes = l.map(p => {
       const du = num(p.solde) * (corps === 'Garde' ? num(p.nombre) : 1);
-      const pm = payeCetteSemaine(p.id); const vers = pm.reduce((a, m) => a + m.montant, 0);
+      const pm = payeCetteSemaine(p.id); const vers = pm.reduce((a, m) => a + m.montant, 0); tousPayes.push(...pm);
       if (!p.suspendu) { total += du; paye += vers; if (!pm.length) reste += du; }
       const etat = p.suspendu ? badge('neutre', 'Suspendu') : pm.length ? badge('bon', 'Payé') : du > 0 ? badge('alerte', 'Non payé') : badge('neutre', 'Sans solde');
       return `<tr><td><b>${esc(p.nom || p.fonction)}</b>${p.nom ? `<div class="muet petit">${esc(p.fonction)}</div>` : ''}</td>
         ${corps === 'Garde' ? `<td class="num">${esc(p.nombre)}</td>` : ''}<td class="num">${S(p.solde)}</td><td class="num">${S(du)}</td><td>${etat}</td>
-        <td class="actions-ligne">${!p.suspendu && !pm.length && du > 0 ? `<button class="bouton bouton-petit bouton-rouge" data-a="payer" data-id="${p.id}">Payer</button>` : ''}
+        <td class="actions-ligne">${boutonAnnuler(pm)}${!p.suspendu && !pm.length && du > 0 ? `<button class="bouton bouton-petit bouton-rouge" data-a="payer" data-id="${p.id}">Payer</button>` : ''}
         <button class="bouton bouton-petit" data-a="editer" data-table="Personnel" data-id="${p.id}">Modifier</button></td></tr>`;
     }).join('');
     return `<div class="panneau"><div class="panneau-tete"><h3>${titre}</h3><p class="sous">dû ${S(total)} · payé ${S(paye)} · reste ${S(reste)}</p>
-      <div class="actions"><button class="bouton bouton-rouge" data-a="payerTous" data-corps="${corps}" ${reste > 0 ? '' : 'disabled'}>Payer tout le reste (${S(reste)})</button>
+      <div class="actions">${boutonAnnuler(tousPayes, 'Annuler les paiements de la semaine')}<button class="bouton bouton-rouge" data-a="payerTous" data-corps="${corps}" ${reste > 0 ? '' : 'disabled'}>Payer tout le reste (${S(reste)})</button>
       <button class="bouton bouton-or" data-a="nouveau" data-table="Personnel" data-defaut='{"corps":"${corps}","nombre":1}'>+ Ajouter</button></div></div>
       <div class="tableau-conteneur"><table><thead><tr><th>${corps === 'Garde' ? 'Grade' : 'Nom'}</th>${corps === 'Garde' ? '<th class="num">Effectif</th>' : ''}<th class="num">Solde</th><th class="num">Dû / sem.</th><th>Cette semaine</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div></div>`;
   };
   return `<p class="sous">Les paiements s'inscrivent dans la semaine choisie en haut à droite. Un salaire suspendu n'est ni dû ni payé.</p>
-    <div class="grille g2">${bloc('Garde', 'Garde de Bruma')}${bloc('Cour', 'Cour du comté')}</div>`;
+    <div class="grille">${bloc('Garde', 'Garde de Bruma')}${bloc('Cour', 'Cour du comté')}</div>`;
 }
 const dateDansSemaine = () => (E.aujourdhui >= E.semaineSel && E.aujourdhui <= plusJours(E.semaineSel, 6)) ? E.aujourdhui : E.semaineSel;
 ACTIONS_UI.payer = async (d) => {
@@ -791,8 +803,9 @@ function vueContrats() {
   const cartes = E.contrats.map(c => {
     const cout = coutContrat(c); const ben = num(c.recompense) - cout;
     const mv = E.mouvements.filter(m => m.source === c.id);
-    const recu = mv.filter(m => m.categorie === 'Compagnie orientale').reduce((a, m) => a + m.montant, 0);
-    const achats = mv.filter(m => m.categorie === 'Dépense compagnie orientale').reduce((a, m) => a + m.montant, 0);
+    const mvRecu = mv.filter(m => m.categorie === 'Compagnie orientale'), mvAchats = mv.filter(m => m.categorie === 'Dépense compagnie orientale');
+    const recu = mvRecu.reduce((a, m) => a + m.montant, 0);
+    const achats = mvAchats.reduce((a, m) => a + m.montant, 0);
     const prixManquant = (c.lignes || []).some(l => !num(l.prixUnitaire));
     const etat = c.decision === 'Accepté' ? badge('bon', 'Accepté') : c.decision === 'Refusé' ? badge('grave', 'Refusé') : badge('alerte', 'En attente');
     return `<div class="contrat"><div class="panneau-tete"><h4>${esc(c.nom)}</h4><div class="actions">${etat}${c.termine ? badge('bon', 'Terminé') : ''}</div></div>
@@ -804,8 +817,9 @@ function vueContrats() {
       <p class="sous petit">Encaissé : ${S(recu)} · Achats payés : ${S(achats)}</p>
       <div class="bas">
         <button class="bouton bouton-petit" data-a="editerContrat" data-id="${c.id}">Modifier</button>
-        <button class="bouton bouton-petit bouton-rouge" data-a="contratMv" data-type="achats" data-id="${c.id}" ${c.decision === 'Accepté' ? '' : 'disabled'}>Payer les achats</button>
+        <button class="bouton bouton-petit bouton-rouge" data-a="contratMv" data-type="achats" data-id="${c.id}" ${c.decision === 'Accepté' && !achats ? '' : 'disabled'}>Payer les achats</button>
         <button class="bouton bouton-petit bouton-bleu" data-a="contratMv" data-type="recompense" data-id="${c.id}" ${c.decision === 'Accepté' && !recu ? '' : 'disabled'}>Encaisser la récompense</button>
+        ${boutonAnnuler(mvAchats, 'Annuler les achats')}${boutonAnnuler(mvRecu, 'Annuler l\'encaissement')}
       </div></div>`;
   }).join('');
   const acc = E.contrats.filter(c => c.decision === 'Accepté');
