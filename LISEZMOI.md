@@ -1,6 +1,6 @@
 # Trésorerie du Comté de Bruma
 
-Site de gestion privé du Grand Argentier et du Chambellan : trésorerie, sujétion, tonneaux, loyers, patentes, salaires, Compagnie orientale et fiscalité impériale.
+Site de gestion privé des officiers du comté : trésorerie, sujétion, tonneaux, loyers, patentes, salaires, Compagnie orientale et fiscalité impériale.
 
 ## Comment c'est construit
 
@@ -23,7 +23,7 @@ Le dossier `serveur/` ne doit **jamais** être publié sur GitHub : il contient 
    - **Propriétés du script → Ajouter** :
      - `ARGENTIER_IDENTIFIANT` = l'identifiant du Grand Argentier (ex. `argentier`)
      - `ARGENTIER_MDP` = un mot de passe provisoire (10 caractères min., lettres + chiffres)
-     - `CHAMBELLAN_IDENTIFIANT` et `CHAMBELLAN_MDP` = la même chose pour le compte du Chambellan
+     - la même chose pour les autres comptes, avec les préfixes `COMTESSE_`, `CHAMBELLAN_`, `INTENDANT_` et `SENECHAL_`
 5. Revenez dans l'éditeur, choisissez la fonction **`initialiser`** et cliquez **Exécuter**. Acceptez les autorisations Google.
    Le journal d'exécution affiche l'adresse de la feuille privée créée. Les deux propriétés provisoires sont **supprimées automatiquement** : le mot de passe n'est stocké que sous forme d'empreinte.
 
@@ -65,15 +65,26 @@ Puis sur GitHub : **Settings → Pages → Branch : main / (root)**.
 - **Ne partagez jamais** la feuille Google ni le projet Apps Script.
 
 ### En cas de problème
-- **Mot de passe oublié** : remettez `ARGENTIER_IDENTIFIANT` et `ARGENTIER_MDP` (ou `CHAMBELLAN_…`) dans les propriétés du script, puis relancez `initialiser()`. Les données ne sont pas touchées.
+- **Mot de passe oublié** : remettez `ARGENTIER_IDENTIFIANT` et `ARGENTIER_MDP` (ou le préfixe du compte concerné) dans les propriétés du script, puis relancez `initialiser()`. Les données ne sont pas touchées.
 - **Mot de passe divulgué** : changez-le, puis exécutez `deconnecterTout()` dans l'éditeur, qui ferme immédiatement toutes les sessions ouvertes.
 
-## Comptes
-Deux comptes existent : **Grand Argentier** et **Chambellan**, avec les mêmes droits (`lecture`, `ecriture`, `admin`). Chacun change son propre mot de passe dans **Réglages & sécurité**.
+## Comptes et droits
 
-Pour ajouter un compte après coup (ou réinitialiser un mot de passe oublié) : ajoutez `CHAMBELLAN_IDENTIFIANT` / `CHAMBELLAN_MDP` (ou `ARGENTIER_…`) dans les propriétés du script et relancez `initialiser()`. Les données ne sont pas touchées.
+| Compte | Préfixe des propriétés | Accès |
+|---|---|---|
+| Comtesse | `COMTESSE_` | Tout |
+| Grand Argentier | `ARGENTIER_` | Tout |
+| Chambellan | `CHAMBELLAN_` | Tout |
+| Intendant | `INTENDANT_` | Sujétion, tonneaux, loyers, patentes (fiches, encaissements, annulations) |
+| Sénéchal | `SENECHAL_` | Salaires de la garde et de la cour (fiches, paiements, annulations) |
 
-Les rôles sont définis en haut de `Code.gs` (`ROLES`) ; un futur rôle (Comtesse en lecture seule, intendant…) se déclare au même endroit.
+« Tout » comprend le tableau de bord, le bilan, le registre des écritures, la Compagnie orientale, les réglages et le journal.
+L'Intendant et le Sénéchal ne voient que leurs pages et les écritures de leur domaine : le serveur ne leur envoie rien d'autre.
+Chacun change son propre mot de passe dans **Réglages & sécurité**.
+
+Pour créer un compte (ou réinitialiser un mot de passe oublié) : ajoutez `<PREFIXE>IDENTIFIANT` et `<PREFIXE>MDP` dans les propriétés du script, puis relancez `initialiser()`. Les données et les autres comptes ne sont pas touchés.
+
+Les rôles sont définis en haut de `Code.gs` (`ROLES`).
 
 ## Revenir sur un paiement
 Chaque paiement ou encaissement a un bouton **Annuler** (salaires, loyers, patentes, pointages, contrats, registre). L'écriture disparaît du bilan, la date de pointage précédente est remise, et l'annulation est notée au journal.

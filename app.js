@@ -1,5 +1,5 @@
 'use strict';
-/* Trésorerie du Comté de Bruma — interface du Grand Argentier et du Chambellan.
+/* Trésorerie du Comté de Bruma — interface des officiers du comté (droits selon le rôle).
  * Aucune donnée n'est stockée dans ce fichier : tout vient du serveur après connexion. */
 
 const E = { charge: false, semaineSel: null, filtres: {} };
@@ -95,6 +95,7 @@ $('#b-deconnexion').addEventListener('click', async () => {
 async function charger() {
   const d = await api('etat');
   Object.assign(E, d);
+  ['sujets', 'tonneaux', 'parcelles', 'commerces', 'personnel', 'contrats', 'semaines', 'mouvements'].forEach(k => { if (!Array.isArray(E[k])) E[k] = []; });
   E.charge = true;
 }
 
@@ -190,11 +191,29 @@ const VUES = {
   contrats: ['Compagnie orientale', 'Contrats commerciaux, récompenses et achats', vueContrats],
   reglages: ['Réglages & sécurité', 'Taux, montants, mot de passe et journal', vueReglages]
 };
+// Droit nécessaire pour chaque page (null = tout compte connecté)
+const DROIT_VUE = { tableau: 'finances', bilan: 'finances', registre: 'finances', sujetion: 'recensement', tonneaux: 'recensement',
+  loyers: 'recensement', patentes: 'recensement', salaires: 'salaires', contrats: 'contrats', reglages: null };
+const peut = (p) => !p || (E.compte && E.compte.permissions.includes(p));
+const vuePermise = (v) => VUES[v] && peut(DROIT_VUE[v]);
+
+function majNavigation() {
+  $$('#nav a').forEach(a => { a.hidden = !vuePermise(a.dataset.vue); });
+  // Masque les intertitres dont toutes les pages sont cachées
+  let titre = null, visible = false;
+  Array.from($('#nav').children).forEach(el => {
+    if (el.classList.contains('nav-titre')) { if (titre) titre.hidden = !visible; titre = el; visible = false; }
+    else if (!el.hidden) visible = true;
+  });
+  if (titre) titre.hidden = !visible;
+}
 
 function afficher() {
-  let nom = (location.hash || '#tableau').slice(1);
-  if (!VUES[nom]) nom = 'tableau';
-  const [titre, sous, fn] = VUES[nom];
+  majNavigation();
+  let nom = (location.hash || '').slice(1);
+  if (!vuePermise(nom)) nom = Object.keys(VUES).find(vuePermise);
+  const [titre, sousDef, fn] = VUES[nom];
+  const sous = nom === 'reglages' && !peut('admin') ? 'Mot de passe et sécurité' : sousDef;
   $('#titre-vue').textContent = titre;
   $('#sous-titre-vue').textContent = sous;
   $$('#nav a').forEach(a => a.classList.toggle('actif', a.dataset.vue === nom));
@@ -872,9 +891,10 @@ ACTIONS_UI.contratMv = async (d) => {
 /* ---------- Réglages ---------- */
 function vueReglages() {
   const r = E.reglages;
+  const admin = peut('admin');
   return `
   <div class="grille g2">
-    <div class="panneau"><div class="panneau-tete"><h3>Montants et taux</h3></div>
+    ${admin ? `<div class="panneau"><div class="panneau-tete"><h3>Montants et taux</h3></div>
       <div class="formulaire" id="f-reg">
         <label>Cens de sujétion / semaine (S)<input name="censSujet" type="number" step="any" value="${r.censSujet}"></label>
         <label>Cens d'un tonneau (par défaut)<input name="censTonneau" type="number" step="any" value="${r.censTonneau}"></label>
@@ -885,7 +905,7 @@ function vueReglages() {
         <label>Réduction privilège (%)<input name="reducPrivilege" type="number" step="any" value="${r.reducPrivilege * 100}"></label>
         ${Object.keys(r.agrements).map(k => `<label>Agrément ${esc(k)} (S)<input data-agr="${esc(k)}" type="number" step="any" value="${r.agrements[k]}"></label>`).join('')}
         <button class="bouton bouton-or large" data-a="reglages">Enregistrer les réglages</button>
-      </div></div>
+      </div></div>` : ''}
     <div class="grille">
       <div class="panneau"><div class="panneau-tete"><h3>Changer mon mot de passe</h3></div>
         <div class="formulaire" id="f-mdp">
@@ -902,7 +922,7 @@ function vueReglages() {
         </ul></div>
     </div>
   </div>
-  <div class="panneau"><div class="panneau-tete"><h3>Journal des actions</h3><p class="sous">connexions, écritures, modifications</p><div class="actions"><button class="bouton" data-a="journal">Afficher les 300 dernières</button></div></div><div id="journal"></div></div>`;
+  ${admin ? `<div class="panneau"><div class="panneau-tete"><h3>Journal des actions</h3><p class="sous">connexions, écritures, modifications</p><div class="actions"><button class="bouton" data-a="journal">Afficher les 300 dernières</button></div></div><div id="journal"></div></div>` : ''}`;
 }
 ACTIONS_UI.reglages = async () => {
   const f = $('#f-reg'); const v = n => num($(`[name=${n}]`, f).value);
