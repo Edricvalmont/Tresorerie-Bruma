@@ -118,6 +118,7 @@ const cats = () => {
   const r = {};
   E.categories.recettes.forEach(c => r[c.nom] = { sens: 'recette', fiscalite: c.fiscalite });
   E.categories.depenses.forEach(c => r[c.nom] = { sens: 'depense', sous: c.sous });
+  (E.categories.ajustements || []).forEach(c => r[c.nom] = { sens: 'ajustement', signe: c.signe });
   return r;
 };
 
@@ -132,10 +133,12 @@ function semaines() {
     const s = E.semaines.find(x => x.lundi === l) || {};
     const mv = E.mouvements.filter(m => lundi(m.date) === l);
     const rec = {}, dep = {};
-    let R = 0, D = 0, assiette = 0, exo = 0;
+    let R = 0, D = 0, A = 0, assiette = 0, exo = 0;
+    const ajust = [];
     mv.forEach(m => {
       const c = C[m.categorie]; if (!c) return;
-      if (c.sens === 'recette') {
+      if (c.sens === 'ajustement') { A += c.signe * m.montant; ajust.push(m); }
+      else if (c.sens === 'recette') {
         rec[m.categorie] = (rec[m.categorie] || 0) + m.montant; R += m.montant;
         if (c.fiscalite === 'Imposable') assiette += m.montant; else exo += m.montant;
       } else { dep[m.categorie] = (dep[m.categorie] || 0) + m.montant; D += m.montant; }
@@ -145,8 +148,8 @@ function semaines() {
     const taxe = Math.max(0, taxeBrute - prime);
     const manuel = s.tresorerieInitiale !== '' && s.tresorerieInitiale !== undefined && s.tresorerieInitiale !== null;
     const init = manuel ? num(s.tresorerieInitiale) : (prec ? prec.fin : 0);
-    const o = { lundi: l, s, mv, rec, dep, R, D, assiette, exo, taxeBrute, prime, taxe, init, manuel,
-      avantTaxe: init + R - D, fin: init + R - D - taxe, net: R - D - taxe, taxeVersee: !!s.taxeVersee };
+    const o = { lundi: l, s, mv, rec, dep, R, D, A, ajust, assiette, exo, taxeBrute, prime, taxe, init, manuel,
+      avantTaxe: init + R - D + A, fin: init + R - D - taxe + A, net: R - D - taxe, taxeVersee: !!s.taxeVersee };
     res.push(o); prec = o;
   });
   return res;
@@ -399,7 +402,7 @@ APRES.tableau = () => {
     const i = sem.length === 1 ? 0 : Math.max(0, Math.min(sem.length - 1, Math.round((px - g) / ((W - g - d) / (sem.length - 1)))));
     const s = sem[i]; const cx = sem.length === 1 ? (W - g - d) / 2 + g : g + i * (W - g - d) / (sem.length - 1);
     cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.setAttribute('visibility', 'visible');
-    infobulle(`<b>Semaine du ${fDate(s.lundi)}</b><div class="l"><span>Trésorerie fin</span><span>${S(s.fin)}</span></div><div class="l"><span>Bénéfice net</span><span>${S(s.net)}</span></div>`, ev.clientX, ev.clientY);
+    infobulle(`<b>Semaine du ${fDate(s.lundi)}</b><div class="l"><span>Trésorerie fin</span><span>${S(s.fin)}</span></div><div class="l"><span>Bénéfice net</span><span>${S(s.net)}</span></div>${s.A ? `<div class="l"><span>Ajustements</span><span>${S(s.A)}</span></div>` : ''}`, ev.clientX, ev.clientY);
   });
   z.addEventListener('mouseleave', () => { cur.setAttribute('visibility', 'hidden'); cacherBulle(); });
   const gb = $('#g-flux');
@@ -486,7 +489,7 @@ function vueBilan() {
     <div class="panneau">
       <div class="panneau-tete"><h3>Trésorerie — semaine du ${fDate(s.lundi)}</h3><p class="sous">${fSemaine(s.lundi)}</p></div>
       <div class="tableau-conteneur"><table class="bilan"><tbody>
-        ${ligne('Trésorerie initiale', s.init, 'fort', s.manuel ? 'saisie à la main' : 'report de la semaine précédente')}
+        ${ligne('Trésorerie initiale', s.init, 'fort', s.manuel ? 'reprise du classeur Excel' : 'report de la semaine précédente')}
         <tr class="sect"><td colspan="3">Recettes</td></tr>
         ${recCats.map(c => ligne(esc(c.nom), s.rec[c.nom] || 0, '', c.fiscalite)).join('')}
         ${ligne('Total des recettes', s.R, 'total')}
@@ -502,6 +505,7 @@ function vueBilan() {
         <tr class="sect"><td colspan="3">Bilan hebdomadaire</td></tr>
         ${ligne('Bénéfice avant impôt', s.R - s.D, s.R - s.D >= 0 ? 'positif' : 'negatif')}
         ${ligne('Bénéfice net', s.net, 'fort ' + (s.net >= 0 ? 'positif' : 'negatif'))}
+        ${ligne('Ajustements de trésorerie', s.A, s.A ? (s.A > 0 ? 'positif' : 'negatif') : '', s.ajust.length ? s.ajust.length + ' correction(s), voir ci-contre' : 'aucun')}
         ${ligne('Trésorerie avant taxe impériale', s.avantTaxe)}
         ${ligne('Trésorerie après provision fiscale', s.fin, 'fort')}
       </tbody></table></div>
@@ -510,13 +514,24 @@ function vueBilan() {
       <div class="panneau">
         <div class="panneau-tete"><h3>Clôture de la semaine</h3></div>
         <div class="formulaire">
-          <label>Trésorerie initiale (vide = report auto)<input id="b-init" type="number" step="any" value="${s.manuel ? esc(s.s.tresorerieInitiale) : ''}" placeholder="${esc(Math.round(s.init * 100) / 100)}"></label>
           <label>Prime impériale (S)<input id="b-prime" type="number" step="any" min="0" value="${esc(s.prime || '')}"></label>
           <label class="case large"><input id="b-versee" type="checkbox" ${s.taxeVersee ? 'checked' : ''}> Taxe impériale versée à la Cité impériale</label>
           <label class="large">Note<textarea id="b-note" rows="3" maxlength="500">${esc(s.s.note || '')}</textarea></label>
           <button class="bouton bouton-or large" data-a="majSemaine" data-lundi="${s.lundi}">Enregistrer</button>
         </div>
       </div>
+      ${peut('ajustement') ? `<div class="panneau">
+        <div class="panneau-tete"><h3>Ajuster la trésorerie</h3><p class="sous">correction directe, avec motif</p></div>
+        <div class="formulaire" id="f-ajust">
+          <label>Opération<select name="sens"><option value="ajout">Ajouter au trésor</option><option value="retrait">Retirer du trésor</option></select></label>
+          <label>Montant (S)<input name="montant" type="number" step="any" min="0"></label>
+          <label>Date<input name="date" type="date" value="${dateDansSemaine()}"></label>
+          <label class="large">Motif (obligatoire)<input name="motif" maxlength="200" placeholder="ex. Erreur de comptage du coffre constatée par la Comtesse"></label>
+          <button class="bouton bouton-or large" data-a="ajuster">Enregistrer l'ajustement</button>
+        </div>
+        ${s.ajust.length ? `<ul class="liste">${s.ajust.map(m => `<li><span class="etiquette or">${m.categorie === 'Retrait du trésor' ? '−' : '+'} ${S(m.montant)}</span><span>${esc(m.libelle)}<div class="muet petit">${fDate(m.date)} · par ${esc(m.auteur)}</div></span><span class="num">${boutonAnnuler([m])}</span></li>`).join('')}</ul>` : ''}
+        <p class="sous petit">L'ajustement change la trésorerie sans compter dans les recettes, les dépenses, le bénéfice ni la taxe impériale. Il apparaît au registre des écritures avec son motif et son auteur.</p>
+      </div>` : ''}
       <div class="panneau">
         <div class="panneau-tete"><h3>Comment c'est calculé</h3></div>
         <p class="sous">Chaque encaissement ou paiement fait depuis le site (pointage d'un sujet, loyer, patente, salaire…) crée une écriture datée. Le bilan additionne les écritures de la semaine : vous n'avez rien à recopier.</p>
@@ -525,14 +540,22 @@ function vueBilan() {
     </div>
   </div>`;
 }
+ACTIONS_UI.ajuster = async () => {
+  const f = $('#f-ajust'); const v = (n) => $(`[name=${n}]`, f).value;
+  const montant = num(v('montant')), motif = v('motif').trim(), sens = v('sens');
+  if (!(montant > 0)) return toast('Indiquez un montant.', true);
+  if (motif.length < 5) return toast('Le motif est obligatoire (5 caractères minimum).', true);
+  if (!await confirmer('Ajuster la trésorerie', `${sens === 'ajout' ? 'Ajouter' : 'Retirer'} <b>${S(montant)}</b> ${sens === 'ajout' ? 'au' : 'du'} trésor ?<br><span class="muet">Motif : ${esc(motif)}</span>`, 'Confirmer')) return;
+  const r = await agir('ajusterTresorerie', { sens, montant, motif, date: v('date') }, 'Trésorerie ajustée.');
+  if (r) { ajouterMv(r.mouvement); afficher(); }
+};
 ACTIONS_UI.majSemaine = async (d) => {
-  const init = $('#b-init').value;
-  const r = await agir('majSemaine', { lundi: d.lundi, tresorerieInitiale: init === '' ? '' : num(init), prime: num($('#b-prime').value), taxeVersee: $('#b-versee').checked, note: $('#b-note').value }, 'Semaine enregistrée.');
+  const r = await agir('majSemaine', { lundi: d.lundi, prime: num($('#b-prime').value), taxeVersee: $('#b-versee').checked, note: $('#b-note').value }, 'Semaine enregistrée.');
   if (r) { E.semaines = E.semaines.filter(x => x.lundi !== d.lundi).concat([r.semaine]); afficher(); }
 };
 
 function optionsCategories(sens, choisie) {
-  const l = sens === 'recette' ? E.categories.recettes : E.categories.depenses;
+  const l = sens === 'recette' ? E.categories.recettes : sens === 'ajustement' ? (E.categories.ajustements || []) : E.categories.depenses;
   return l.map(c => `<option ${c.nom === choisie ? 'selected' : ''}>${esc(c.nom)}</option>`).join('');
 }
 function vueRegistre() {
@@ -545,6 +568,8 @@ function vueRegistre() {
   mv.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   const totR = mv.filter(m => C[m.categorie]?.sens === 'recette').reduce((a, m) => a + m.montant, 0);
   const totD = mv.filter(m => C[m.categorie]?.sens === 'depense').reduce((a, m) => a + m.montant, 0);
+  const totA = mv.filter(m => C[m.categorie]?.sens === 'ajustement').reduce((a, m) => a + C[m.categorie].signe * m.montant, 0);
+  const nbA = mv.filter(m => C[m.categorie]?.sens === 'ajustement').length;
   return `
   <div class="grille g2">
     <div class="panneau"><div class="panneau-tete"><h3>Nouvelle recette</h3><p class="sous">amendes, dons, frappe de monnaie…</p></div>${formMouvement('recette')}</div>
@@ -554,19 +579,20 @@ function vueRegistre() {
     <div class="panneau-tete"><h3>Écritures</h3>
       <div class="filtres actions">
         <input type="search" placeholder="Rechercher…" data-filtre="rq" value="${esc(f.rq || '')}">
-        <select data-filtre="rcat"><option value="">Toutes catégories</option><optgroup label="Recettes">${optionsCategories('recette', f.rcat)}</optgroup><optgroup label="Dépenses">${optionsCategories('depense', f.rcat)}</optgroup></select>
+        <select data-filtre="rcat"><option value="">Toutes catégories</option><optgroup label="Recettes">${optionsCategories('recette', f.rcat)}</optgroup><optgroup label="Dépenses">${optionsCategories('depense', f.rcat)}</optgroup><optgroup label="Ajustements">${optionsCategories('ajustement', f.rcat)}</optgroup></select>
         <label><input type="checkbox" data-filtre="rtout" ${f.rtout ? 'checked' : ''}> Toutes les semaines</label>
       </div>
     </div>
     <div class="tableau-conteneur"><table>
       <thead><tr><th>Date</th><th>Catégorie</th><th>Libellé</th><th>Tiers</th><th class="num">Recette</th><th class="num">Dépense</th><th>Par</th><th></th></tr></thead>
-      <tbody>${mv.map(m => { const r = C[m.categorie]?.sens === 'recette'; return `<tr>
-        <td>${fDate(m.date)}</td><td><span class="etiquette ${r ? '' : 'or'}">${esc(m.categorie)}</span>${m.sousCategorie ? `<div class="muet petit">${esc(m.sousCategorie)}</div>` : ''}</td>
-        <td>${esc(m.libelle)}${m.quantite ? `<div class="muet petit">${esc(m.quantite)} × ${S(m.prixUnitaire)}</div>` : ''}</td><td>${esc(m.tiers)}</td>
+      <tbody>${mv.map(m => { const c = C[m.categorie] || {}; const aj = c.sens === 'ajustement'; const r = c.sens === 'recette' || (aj && c.signe > 0); return `<tr class="${aj ? 'ajustement' : ''}">
+        <td>${fDate(m.date)}</td><td><span class="etiquette ${aj ? 'ajust' : r ? '' : 'or'}">${aj ? '⚖ ' : ''}${esc(m.categorie)}</span>${m.sousCategorie ? `<div class="muet petit">${esc(m.sousCategorie)}</div>` : ''}</td>
+        <td>${aj ? '<span class="muet petit">Motif : </span>' : ''}${esc(m.libelle)}${m.quantite ? `<div class="muet petit">${esc(m.quantite)} × ${S(m.prixUnitaire)}</div>` : ''}</td><td>${esc(m.tiers)}</td>
         <td class="num positif">${r ? S(m.montant) : ''}</td><td class="num negatif">${r ? '' : S(m.montant)}</td>
         <td class="muet petit">${esc(m.auteur)}</td>
         <td class="actions-ligne">${boutonAnnuler([m])}</td></tr>`; }).join('') || `<tr><td colspan="8" class="vide">Aucune écriture.</td></tr>`}
-      ${mv.length ? `<tr class="total"><td colspan="4">Total (${mv.length} écritures)</td><td class="num">${S(totR)}</td><td class="num">${S(totD)}</td><td colspan="2"></td></tr>` : ''}</tbody>
+      ${mv.length ? `<tr class="total"><td colspan="4">Total des recettes et dépenses (${mv.length - nbA} écritures)</td><td class="num">${S(totR)}</td><td class="num">${S(totD)}</td><td colspan="2"></td></tr>` : ''}
+      ${nbA ? `<tr class="total"><td colspan="4">Ajustements de trésorerie (${nbA}), hors bénéfice</td><td class="num">${totA >= 0 ? '+ ' + S(totA) : ''}</td><td class="num">${totA < 0 ? '− ' + S(-totA) : ''}</td><td colspan="2"></td></tr>` : ''}</tbody>
     </table></div>
   </div>`;
 }

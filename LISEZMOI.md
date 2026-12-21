@@ -72,9 +72,9 @@ Puis sur GitHub : **Settings → Pages → Branch : main / (root)**.
 
 | Compte | Préfixe des propriétés | Accès |
 |---|---|---|
-| Comtesse | `COMTESSE_` | Tout |
-| Grand Argentier | `ARGENTIER_` | Tout |
-| Chambellan | `CHAMBELLAN_` | Tout |
+| Comtesse | `COMTESSE_` | Tout, y compris ajuster la trésorerie |
+| Grand Argentier | `ARGENTIER_` | Tout, y compris ajuster la trésorerie |
+| Chambellan | `CHAMBELLAN_` | Tout, y compris ajuster la trésorerie |
 | Intendant | `INTENDANT_` | Sujétion, tonneaux, loyers, patentes (fiches, encaissements, annulations) |
 | Sénéchal | `SENECHAL_` | Salaires de la garde et de la cour (fiches, paiements, annulations) |
 
@@ -86,11 +86,16 @@ Pour créer un compte (ou réinitialiser un mot de passe oublié) : ajoutez `<PR
 
 Les rôles sont définis en haut de `Code.gs` (`ROLES`).
 
+## Ajuster la trésorerie
+Dans **Bilan de la semaine**, le panneau **Ajuster la trésorerie** permet d'ajouter ou de retirer une somme du trésor, avec un **motif obligatoire**.
+L'ajustement change la trésorerie sans compter dans les recettes, les dépenses, le bénéfice ni la taxe impériale. Il apparaît au registre des écritures (catégorie « Ajout au trésor » ou « Retrait du trésor ») avec son motif et son auteur, et au journal. Il s'annule comme une écriture.
+C'est la seule façon de modifier la trésorerie à la main : la trésorerie initiale d'une semaine n'est plus modifiable directement.
+
 ## Revenir sur un paiement
 Chaque paiement ou encaissement a un bouton **Annuler** (salaires, loyers, patentes, pointages, contrats, registre). L'écriture disparaît du bilan, la date de pointage précédente est remise, et l'annulation est notée au journal.
 
 ## Fonctionnement au quotidien
 - **Pointer** un sujet ou un tonneau, **Encaisser** un loyer ou une patente, **Payer** un salaire : chaque geste crée une écriture datée dans le registre.
 - Le **Bilan de la semaine** s'en déduit tout seul : recettes, dépenses, assiette imposable, taxe impériale (5 %), prime, bénéfice net, trésorerie.
-- La trésorerie initiale d'une semaine est reportée de la précédente ; on peut la corriger à la main.
+- La trésorerie initiale d'une semaine est reportée de la précédente ; pour la corriger, on passe par un ajustement avec motif.
 - Les semaines S1 à S4 des classeurs Excel ont été reprises (totaux par catégorie pour S1–S3, détail des salaires et de l'équipement pour S4).

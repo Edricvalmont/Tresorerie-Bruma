@@ -248,3 +248,6 @@ td.actions-ligne .bouton { margin-left: 4px; }
 }
 .legende i[style-c=b] { background: var(--bleu); }
 .legende i[style-c=r] { background: var(--pourpre); }
+
+.etiquette.ajust { background: #3b2f4a; color: #e3d4f5; }
+tr.ajustement td { background: rgba(201, 162, 74, .05); }
