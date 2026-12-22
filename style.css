@@ -251,3 +251,7 @@ td.actions-ligne .bouton { margin-left: 4px; }
 
 .etiquette.ajust { background: #3b2f4a; color: #e3d4f5; }
 tr.ajustement td { background: rgba(201, 162, 74, .05); }
+
+.liste-emp { max-height: 46vh; overflow-y: auto; border: 1px solid var(--bord); border-radius: 8px; padding: 4px 10px; }
+.case-emp { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(38,50,65,.7); cursor: pointer; }
+.case-emp:last-child { border-bottom: 0; }

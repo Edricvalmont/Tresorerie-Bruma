@@ -91,6 +91,12 @@ Dans **Bilan de la semaine**, le panneau **Ajuster la trésorerie** permet d'ajo
 L'ajustement change la trésorerie sans compter dans les recettes, les dépenses, le bénéfice ni la taxe impériale. Il apparaît au registre des écritures (catégorie « Ajout au trésor » ou « Retrait du trésor ») avec son motif et son auteur, et au journal. Il s'annule comme une écriture.
 C'est la seule façon de modifier la trésorerie à la main : la trésorerie initiale d'une semaine n'est plus modifiable directement.
 
+## Employés des commerces
+Dans **Patentes**, le bouton **Employés** d'un commerce permet de cocher les sujets du registre qui y travaillent (ou, depuis la fiche d'un sujet, de choisir son **Employeur**).
+Quand la patente est encaissée, le cens de chaque employé inscrit est **pointé automatiquement** dans la Sujétion : inutile de le cocher une seconde fois. Les employés exemptés ou déjà à jour cette semaine ne sont pas comptés.
+Le champ « Nombre total d'employés » du commerce sert pour ceux qui ne sont pas au registre : la sujétion de (total − inscrits) est ajoutée à la patente, comme avant.
+Annuler la patente annule aussi les cens pointés avec elle et remet leurs anciennes dates.
+
 ## Revenir sur un paiement
 Chaque paiement ou encaissement a un bouton **Annuler** (salaires, loyers, patentes, pointages, contrats, registre). L'écriture disparaît du bilan, la date de pointage précédente est remise, et l'annulation est notée au journal.
 

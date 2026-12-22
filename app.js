@@ -167,7 +167,8 @@ function etatEcheance(dernier, du) {
   return { c: 'bon', t: 'À jour', retard: false, ech };
 }
 function loyerSemaine(p) { return num(p.loyerFixe) > 0 ? num(p.loyerFixe) : num(p.taxeJour) * 7; }
-function calculPatente(c, benefice) {
+const employesAuRegistre = (c) => E.sujets.filter(sj => sj.employeur === c.id);
+function calculPatente(c, benefice, date = E.aujourdhui) {
   const r = E.reglages; let taille = 0, bas = 0;
   r.bareme.forEach(([h, t]) => { const haut = h === null ? Infinity : h; taille += Math.max(0, Math.min(benefice, haut) - bas) * t; bas = haut; });
   const agrement = num(r.agrements[c.secteur]);
@@ -176,8 +177,16 @@ function calculPatente(c, benefice) {
   const evenement = c.evenement ? Math.round((brut - donation) * r.reducEvenement) : 0;
   const privilege = c.privilege ? Math.round((brut - donation - evenement) * r.reducPrivilege) : 0;
   const net = brut - donation - evenement - privilege;
-  const sujetion = num(c.employes) * num(r.sujetionEmploye);
-  return { taille, agrement, brut, donation, evenement, privilege, net, sujetion, total: net + sujetion };
+  // Employés du registre : pointés un par un, sauf exemptés ou déjà à jour cette semaine
+  const inscrits = employesAuRegistre(c), l = lundi(date || E.aujourdhui);
+  const aPointer = inscrits.filter(sj => !exonere(sj) && !(sj.dernierPointage && sj.dernierPointage >= l));
+  const dejaAJour = inscrits.filter(sj => !exonere(sj) && sj.dernierPointage && sj.dernierPointage >= l);
+  const exemptes = inscrits.filter(exonere);
+  const horsRegistre = Math.max(0, num(c.employes) - inscrits.length);
+  const sujetionHors = horsRegistre * num(r.sujetionEmploye);
+  const sujetionRegistre = aPointer.length * num(r.censSujet);
+  return { taille, agrement, brut, donation, evenement, privilege, net, inscrits, aPointer, dejaAJour, exemptes,
+    horsRegistre, sujetionHors, sujetionRegistre, total: net + sujetionHors + sujetionRegistre };
 }
 const coutContrat = (c) => (c.lignes || []).reduce((s, l) => s + num(l.quantite) * num(l.prixUnitaire), 0) + num(c.depenseSupp);
 
@@ -270,7 +279,7 @@ const CHAMPS = {
   Sujets: [
     ['nom', 'Nom du sujet', 'texte'], ['race', 'Race', 'liste', RACES], ['maison', 'Épée-lige / maison', 'liste', MAISONS],
     ['metier', 'Métier', 'liste', METIERS], ['statut', 'Statut', 'liste', ['Actif', 'Cour', 'Suspendu', 'Parti']],
-    ['dernierPointage', 'Dernier pointage', 'date'], ['note', 'Note / rang', 'texte', null, 'large'],
+    ['dernierPointage', 'Dernier pointage', 'date'], ['employeur', 'Employeur (commerce)', 'commerce'], ['note', 'Note / rang', 'texte', null, 'large'],
     ['noble', 'Noble (exempté)', 'case'], ['pretre', 'Prêtre (exempté)', 'case'], ['garde', 'Garde de Bruma (exempté)', 'case'],
     ['chateau', 'Château (exempté)', 'case'], ['cour', 'Cour (exempté)', 'case'], ['chevalier', 'Chevalier', 'case'], ['conseil', 'Conseil restreint', 'case']
   ],
@@ -287,7 +296,7 @@ const CHAMPS = {
   ],
   Commerces: [
     ['nom', 'Commerce / compagnie', 'texte'], ['nature', 'Nature du commerce', 'texte'], ['secteur', 'Secteur', 'liste', ['Terre', 'Récolte', 'Divertissement', 'Artisanat']],
-    ['employes', 'Nombre d\'employés', 'nombre'], ['donation', 'Donation (−15 %)', 'case'], ['evenement', 'Événement (−5 %)', 'case'],
+    ['employes', 'Nombre total d\'employés (registre compris)', 'nombre'], ['donation', 'Donation (−15 %)', 'case'], ['evenement', 'Événement (−5 %)', 'case'],
     ['privilege', 'Privilège (−5 %)', 'case'], ['actif', 'En activité', 'case']
   ],
   Personnel: [
@@ -300,6 +309,9 @@ function champsHtml(table, l) {
   return `<div class="formulaire">` + CHAMPS[table].map(([k, lib, type, opts, cls]) => {
     const v = l[k];
     if (type === 'case') return `<label class="case"><input type="checkbox" name="${k}" ${v ? 'checked' : ''}> ${esc(lib)}</label>`;
+    if (type === 'commerce') {
+      return `<label class="${cls || ''}">${esc(lib)}<select name="${k}"><option value="">— aucun —</option>${E.commerces.map(c => `<option value="${esc(c.id)}" ${c.id === v ? 'selected' : ''}>${esc(c.nom)}</option>`).join('')}</select></label>`;
+    }
     if (type === 'liste') {
       const o = opts.slice(); if (v && !o.includes(v)) o.unshift(v);
       return `<label class="${cls || ''}">${esc(lib)}<select name="${k}"><option value=""></option>${o.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
@@ -649,7 +661,8 @@ function vueSujetion() {
   let groupe = null;
   const lignes = l.map(s => {
     const exo = exonere(s); const e = etatEcheance(s.dernierPointage, !exo);
-    const tags = [['noble', 'Noble'], ['chevalier', 'Chevalier'], ['pretre', 'Prêtre'], ['garde', 'Garde'], ['chateau', 'Château'], ['cour', 'Cour'], ['conseil', 'Conseil']].filter(([k]) => s[k]).map(([, t]) => `<span class="etiquette or">${t}</span>`).join('');
+    const tags = [['noble', 'Noble'], ['chevalier', 'Chevalier'], ['pretre', 'Prêtre'], ['garde', 'Garde'], ['chateau', 'Château'], ['cour', 'Cour'], ['conseil', 'Conseil']].filter(([k]) => s[k]).map(([, t]) => `<span class="etiquette or">${t}</span>`).join('') +
+      (s.employeur ? `<span class="etiquette">⚒ ${esc((E.commerces.find(c => c.id === s.employeur) || {}).nom || '?')}</span>` : '');
     const g = s.maison !== groupe ? `<tr class="groupe"><td colspan="8">${esc(s.maison || 'Sans maison')}</td></tr>` : ''; groupe = s.maison;
     return g + `<tr><td><b>${esc(s.nom)}</b><div class="muet petit">${esc(s.note)}</div></td><td>${esc(s.race)}</td><td>${esc(s.metier)}</td><td>${tags}</td>
       <td>${badge(s.statut === 'Actif' ? 'bon' : 'neutre', s.statut)}</td>
@@ -768,9 +781,10 @@ function vuePatentes() {
     const payes = payeCetteSemaine(c.id);
     const red = [c.donation && 'Donation', c.evenement && 'Événement', c.privilege && 'Privilège'].filter(Boolean).map(t => `<span class="etiquette or">${t}</span>`).join('');
     return `<tr><td><b>${esc(c.nom)}</b><div class="muet petit">${esc(c.nature)}</div></td><td>${c.secteur ? esc(c.secteur) : badge('alerte', 'Secteur à définir')}</td>
-      <td class="num">${S(num(r.agrements[c.secteur]))}</td><td class="num">${esc(c.employes || 0)}</td><td>${red}</td>
+      <td class="num">${S(num(r.agrements[c.secteur]))}</td><td class="num">${esc(c.employes || 0)}${employesAuRegistre(c).length ? `<div class="muet petit">dont ${employesAuRegistre(c).length} au registre</div>` : ''}</td><td>${red}</td>
       <td>${!c.actif ? badge('neutre', 'Fermé') : payes.length ? badge('bon', 'Payée ' + S(payes.reduce((a, m) => a + m.montant, 0))) : badge('alerte', 'Non payée')}</td>
       <td class="actions-ligne">${boutonAnnuler(payes)}${c.actif && !payes.length ? `<button class="bouton bouton-petit bouton-bleu" data-a="patente" data-id="${c.id}">Encaisser</button>` : ''}
+      <button class="bouton bouton-petit" data-a="employes" data-id="${c.id}">Employés</button>
       <button class="bouton bouton-petit" data-a="editer" data-table="Commerces" data-id="${c.id}">Modifier</button></td></tr>`;
   }).join('');
   const bar = r.bareme.map(([h, t], i) => { const bas = i ? r.bareme[i - 1][0] : 0; return `<tr><td>${h === null ? `${nf.format(bas + 1)} et plus` : `${nf.format(i ? bas + 1 : 0)} à ${nf.format(h)}`}</td><td class="num">${t * 100} %</td></tr>`; }).join('');
@@ -792,17 +806,41 @@ function detailPatente(k) {
   const l = (a, b, cls = '') => `<div class="l ${cls}"><span>${a}</span><span>${b}</span></div>`;
   return l('Taille (barème)', S(k.taille)) + l('Agrément', S(k.agrement)) + l('Patente brute', S(k.brut)) +
     (k.donation ? l('Donation', '− ' + S(k.donation)) : '') + (k.evenement ? l('Événement', '− ' + S(k.evenement)) : '') + (k.privilege ? l('Privilège', '− ' + S(k.privilege)) : '') +
-    l('Patente nette', S(k.net)) + l('Sujétion des employés', S(k.sujetion)) + l('Total à réclamer', S(k.total), 'total');
+    l('Patente nette', S(k.net)) +
+    (k.inscrits.length ? l(`Cens des employés au registre (${k.aPointer.length} pointé${k.aPointer.length > 1 ? 's' : ''})`, S(k.sujetionRegistre)) : '') +
+    (k.aPointer.length ? `<div class="muet petit">${k.aPointer.map(sj => esc(sj.nom)).join(', ')}</div>` : '') +
+    (k.dejaAJour.length ? `<div class="muet petit">Déjà à jour cette semaine, non comptés : ${k.dejaAJour.map(sj => esc(sj.nom)).join(', ')}</div>` : '') +
+    (k.exemptes.length ? `<div class="muet petit">Exemptés : ${k.exemptes.map(sj => esc(sj.nom)).join(', ')}</div>` : '') +
+    (k.horsRegistre ? l(`Sujétion des employés hors registre (${k.horsRegistre})`, S(k.sujetionHors)) : '') +
+    l('Total à réclamer', S(k.total), 'total');
 }
 ACTIONS_UI.patente = async (d) => {
   const c = E.commerces.find(x => x.id === d.id);
   const v = await dialogue({ titre: 'Patente — ' + c.nom, valider: 'Encaisser la patente',
     corps: `<div class="formulaire"><label>Bénéfice déclaré de la semaine (S)<input type="number" step="any" min="0" name="benefice" value="0"></label><label>Date<input type="date" name="date" value="${E.aujourdhui}"></label></div><div class="calcul" id="calc">${detailPatente(calculPatente(c, 0))}</div>`,
-    auMontage: f => f.elements.benefice.addEventListener('input', () => { $('#calc').innerHTML = detailPatente(calculPatente(c, num(f.elements.benefice.value))); }),
+    auMontage: f => {
+      const maj = () => { $('#calc').innerHTML = detailPatente(calculPatente(c, num(f.elements.benefice.value), f.elements.date.value)); };
+      f.elements.benefice.addEventListener('input', maj); f.elements.date.addEventListener('change', maj);
+    },
     lire: f => ({ benefice: num(f.elements.benefice.value), date: f.elements.date.value }) });
   if (!v) return;
-  const r = await agir('encaisserPatente', { id: c.id, benefice: v.benefice, date: v.date }, (r) => `Patente encaissée : ${S(r.mouvement.montant)}.`);
-  if (r) { ajouterMv(r.mouvement); afficher(); }
+  const r = await agir('encaisserPatente', { id: c.id, benefice: v.benefice, date: v.date },
+    (r) => `Patente encaissée : ${S(r.calcul.total)}${r.sujetion.length ? ` (dont ${r.sujetion.length} cens pointé${r.sujetion.length > 1 ? 's' : ''} au registre)` : ''}.`);
+  if (r) { await charger(); afficher(); }
+};
+ACTIONS_UI.employes = async (d) => {
+  const c = E.commerces.find(x => x.id === d.id);
+  const liste = E.sujets.slice().sort((a, b) => (b.employeur === c.id) - (a.employeur === c.id) || a.nom.localeCompare(b.nom));
+  const autre = (sj) => sj.employeur && sj.employeur !== c.id ? E.commerces.find(x => x.id === sj.employeur) : null;
+  const ids = await dialogue({ titre: 'Employés — ' + c.nom, valider: 'Enregistrer',
+    corps: `<p class="sous">Cochez les sujets du registre qui travaillent pour ce commerce. Quand la patente est encaissée, leur cens est pointé automatiquement.</p>
+      <input type="search" id="emp-q" placeholder="Rechercher un sujet…">
+      <div class="liste-emp">${liste.map(sj => { const a = autre(sj); return `<label class="case-emp" data-nom="${esc((sj.nom + ' ' + sj.metier + ' ' + sj.maison).toLowerCase())}"><input type="checkbox" value="${esc(sj.id)}" ${sj.employeur === c.id ? 'checked' : ''}> <span><b>${esc(sj.nom)}</b> <span class="muet petit">${esc(sj.metier)}${sj.maison ? ' · ' + esc(sj.maison) : ''}${exonere(sj) ? ' · exempté' : ''}${a ? ' · employé chez ' + esc(a.nom) : ''}</span></span></label>`; }).join('')}</div>`,
+    auMontage: f => { $('#emp-q', f).addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); $$('.case-emp', f).forEach(l => { l.hidden = q && !l.dataset.nom.includes(q); }); }); },
+    lire: f => $$('.case-emp input:checked', f).map(i => i.value) });
+  if (!ids) return;
+  const r = await agir('lierEmployes', { id: c.id, ids }, `${ids.length} employé(s) au registre pour ${c.nom}.`);
+  if (r) { E.sujets = r.sujets; afficher(); }
 };
 
 /* ---------- Salaires ---------- */
